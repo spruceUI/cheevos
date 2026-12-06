@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 HINTS_LEFT = 20  # PyUI's x_padding in render_context_bottom_bar
 GAP_SPACES = 3  # PyUI's gap between hints, in spaces
+PYUI_KEEP = 2  # hints PyUI's own fitting never drops (fit_hint_count's keep)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,8 @@ class Metrics:
     Attributes:
         left: Where the hints start, or the status when there are none.
         right: Last free x before the index text.
+        limit: Where PyUI's own fitting stops the hints, counting the gap after the last one
+            (``fit_hint_count``: 10 px from the screen's right edge).
         space: Width of a space in the hint font (PyUI's unit for the gaps).
         icon: Status icon width (0: none).
         least: Narrowest the status text may get before hints make room for it, e.g. its
@@ -46,6 +49,7 @@ class Metrics:
 
     left: int
     right: int
+    limit: int
     space: int
     icon: int
     least: int = 0
@@ -94,7 +98,8 @@ def place(
 
     The status text is shortened to fit after the hints. Trailing hints make room when they
     would run into the index text, or leave the status less than its icon and ``least``; the
-    first ``keep`` stay unless they don't fit at all.
+    first ``keep`` stay unless they don't fit at all. Hints that PyUI would drop itself go too,
+    so the status starts where PyUI's hints really end.
 
     Args:
         text: Status text (may be empty).
@@ -114,6 +119,9 @@ def place(
     kept = len(widths)
     while kept:
         end = metrics.left + sum(widths[:kept])  # the gap after the last hint included
+        if kept > PYUI_KEEP and end > metrics.limit:  # PyUI would leave this one out
+            kept -= 1
+            continue
         fits = end + status <= metrics.right if status else end - gap <= metrics.right
         if fits or (kept <= keep and end - gap <= metrics.right):
             break

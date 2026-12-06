@@ -227,6 +227,43 @@ def test_only_lists_keep_room_for_the_index():
     assert len(shown.frame(covered=False).hints) == 4
 
 
+def test_the_index_is_measured_in_pyuis_two_fonts(monkeypatch):
+    # PyUI draws "12/" in the index font and "12" in the total font; here the index font is
+    # twice as wide, so the index takes 20 + 60 px and the fifth label (ending at 550) can't stay.
+    def dimensions(purpose, value):
+        return ((2 if purpose.name == "LIST_INDEX" else 1) * CHAR * len(value), 20)
+
+    monkeypatch.setattr(Display, "get_text_dimensions", dimensions)
+    shown = bar()
+    shown.hints = (*((Button.X, "x" * 5) for _ in range(4)), (Button.Y, "y" * 3))
+    shown.index = lambda: (12, False)
+    assert len(shown.frame(covered=False).hints) == 4
+
+
+def test_pyuis_messages_draw_no_buttons_so_the_status_starts_at_the_left():
+    shown = bar(BarStatus("Synced", None))
+    shown.hints = ((Button.A, Verb.OPEN), (Button.B, Verb.BACK))
+    frame = shown.frame(covered=False, buttons=False)
+    assert frame.hints is None
+    assert frame.placement.text_x == HINTS_LEFT
+    with status_bar_installed(shown):
+        Display.bottom_bar.render_bottom_bar(None, False)
+    pyui, status = Display.drawn
+    assert pyui == ("pyui", None, None)  # no hints handed over
+    assert status == ("text", "Synced", HINTS_LEFT)
+
+
+def test_start_gives_the_screen_its_hints_back():
+    # Start can open key entry, whose pages set hints of their own while the list waits.
+    shown = status_bar._Bar(lambda detailed: None, lambda: status_bar.set_hints([(Button.A, "OK")]))
+    list_hints = ((Button.A, Verb.OPEN), (Button.B, Verb.BACK))
+    shown.hints, shown.index = list_hints, lambda: (5, False)
+    index = shown.index
+    with status_bar_installed(shown):
+        assert status_bar.press_start()
+    assert (shown.hints, shown.index) == (list_hints, index)
+
+
 def test_the_hook_hands_over_hints_and_draws_the_status_after_pyui():
     shown = bar(BarStatus("Synced", None))
     shown.hints = ((Button.A, Verb.OPEN),)

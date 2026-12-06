@@ -41,8 +41,10 @@ Settings.
   mastered · 35 events"; "No awards yet"), with the total on the right. Counted from the
   visible awards at sync (`gallery_counts` in `meta`), so it agrees with the screen.
 - **Sync status** lives in PyUI's bottom bar, after the button hints, not in a home row:
-  - Home and Settings always show it, with a Start hint: "[START] Sync ✓ Synced 5 min ago",
-    "[START] Cancel Games 3/12", "[START] Retry Offline · showing saved data".
+  - Home and Settings always show it, with a Start hint in Contextual mode: "[START] Sync ✓
+    Synced 5 min ago", "[START] Cancel Games 3/12", "[START] Retry Offline · showing saved
+    data". In On and Off modes only the status shows, as Spruce's menus show no contextual
+    hints there.
   - Every other screen shows only progress while a sync runs, and the result for 5 s after it
     ends, with no Start hint. That keeps the bar clean next to the screen's own hints.
   - RAOfflineProxy's status is a row in Settings.
@@ -275,8 +277,9 @@ doing nothing.
 
 **On-screen keyboard** (PyUI's, for the Web API key): A types the highlighted key, B deletes
 (cancels when empty), Start submits, L1 is shift, R1 caps lock. PyUI's keyboard hints only "A
-Okay / B Back", so the bridge gives it "[START] Done [B] Delete L1: Shift R1: Caps" (themes
-have no L1/R1 icons, so the button is named in the label).
+Okay / B Back", so in Contextual mode the bridge gives it "[START] Done [B] Delete L1: Shift
+R1: Caps" (themes have no L1/R1 icons, so the button is named in the label). In On mode it
+keeps PyUI's "A Okay / B Back", as Spruce's other keyboards (Wi-Fi password) do.
 
 ## Visual style (a "gaming app" feel)
 - **Themed throughout**: fonts, colours, backgrounds and top bar come from the active Spruce

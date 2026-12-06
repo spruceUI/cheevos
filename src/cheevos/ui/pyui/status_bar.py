@@ -1,20 +1,12 @@
 """Button hints, the sync status and the global Start action in PyUI's bottom bar.
 
-PyUI draws the theme's bottom bar on every frame: its background, button hints and the "3/12"
-index. Since SpruceOS 4.7 the hints follow the user's "Show Bottom Bar Buttons" setting: Off,
-On (the theme's "A Okay / B Back") or Contextual (each screen's own hints, drawn with the
-theme's button icons; the default in SPRUCE). We don't control PyUI's views' render loops, so
-for the app's lifetime the bridge wraps the bottom bar's render method instead
-(.agents/pyui.md, "Bottom bar hook"):
-
-- before PyUI draws, it hands PyUI the current screen's hints as ``BottomBarHint``s, so they
-  look and behave as in every Spruce menu (Contextual mode only; PyUI ignores them otherwise);
-- after PyUI has drawn, it adds the sync status (icon and text) after PyUI's hints.
-
-Each screen sets its hints (``choose(hints=...)``, ``begin(hints=...)``); the screens layer
-supplies the status through a :data:`StatusSource`. Start is handled here too:
-:func:`press_start` runs the installed action, and ``choose`` and ``wait_for`` call it on
-every screen, so screens need no code for it.
+PyUI draws the theme's bottom bar on every frame, and since SpruceOS 4.7 its hints follow the
+user's "Show Bottom Bar Buttons" setting (Off, On or Contextual). We don't control PyUI's views'
+render loops, so for the app's lifetime the bridge wraps the bar's render method: it hands PyUI
+the current screen's hints as ``BottomBarHint``s, then draws the sync status after them
+(.agents/pyui.md, "Bottom bar hook"). Screens set their hints (``choose(hints=...)``,
+``begin(hints=...)``) and supply the status through a :data:`StatusSource`. :func:`press_start`
+runs the global Start action; ``choose`` and ``wait_for`` call it on every screen.
 """
 
 from __future__ import annotations
@@ -36,6 +28,7 @@ logger = logging.getLogger(__name__)
 _PAD = 5  # PyUI's padding in its "On" bar (render_standard_bottom_bar)
 _EDGE = 12  # between the status and the theme's "On" hints, or the index text
 _INDEX_PAD = 10  # PyUI's padding right of the index text and left of its letter
+_HINTS_RIGHT_PAD = 10  # PyUI fits its hints this far from the right edge (fit_hint_count)
 # "On" hints that end past this share of the width were pushed off-screen on purpose
 # (SPRUCE draws 640 px wide transparent A/B icons), so the whole strip is free.
 _HIDDEN_HINTS_SHARE = 0.6
@@ -211,8 +204,9 @@ class _Bar:
     def _right(self) -> int:
         """Find the last free x: before PyUI's index text on lists, else before the edge.
 
-        Mirrors ``Display.add_index_text``: "12/12" (index padded to the count's digits), and
-        a letter before it ("W", the widest) when the list is in alphabetical order.
+        Mirrors ``Display.add_index_text``: the count ("12") in the theme's total font after
+        the index ("12/", padded to the count's digits) in its index font, and a letter before
+        them ("W", the widest) when the list is in alphabetical order.
 
         Returns:
             The x.
@@ -222,7 +216,9 @@ class _Bar:
         right = int(Device.get_device().screen_width()) - _INDEX_PAD
         if self.index is not None:
             count, lettered = self.index()
-            right -= self._text_width(f"{count}/{count}", "LIST_TOTAL") + _EDGE
+            index = self._text_width(str(count), "LIST_TOTAL")
+            index += self._text_width(f"{count}/", "LIST_INDEX")
+            right -= index + _EDGE
             if lettered:
                 right -= self._text_width("W", "LIST_INDEX") + _INDEX_PAD
         return right
@@ -252,12 +248,14 @@ class _Bar:
             sizes.append(HintSize(self._image_width(icon), self._text_width(text)))
         return shown, sizes
 
-    def frame(self, *, covered: bool) -> _Frame | None:
+    def frame(self, *, covered: bool, buttons: bool = True) -> _Frame | None:
         """Decide this draw's hints and status, before PyUI draws the bar.
 
         Args:
             covered: A popup's frozen backdrop is on screen. It already holds the status, and
                 redrawing changed text over it would smear on translucent bars (SPRUCE).
+            buttons: PyUI draws its button hints on this frame (``render_bottom_bar``'s
+                ``render_bottom_bar_icons_and_images``; off for its messages).
 
         Returns:
             The frame, or ``None`` when the theme has no bottom bar.
@@ -274,14 +272,17 @@ class _Bar:
             # opened from Spruce's menu it is the session's main action ("Refresh game").
             hints.insert(lead, (Button.START, status.action))
             lead += 1
-        contextual = Theme.show_bottom_bar_buttons() and Theme.context_buttons_enabled()
+        from devices.device import Device
+
+        shows = buttons and Theme.show_bottom_bar_buttons()
+        contextual = shows and Theme.context_buttons_enabled()
         shown, sizes = self._pyui_hints(hints) if contextual else ([], [])
         if self._on_left is None:
             self._on_left = self._measure_on_hints()
-        on = Theme.show_bottom_bar_buttons() and not contextual
         metrics = Metrics(
-            left=self._on_left if on else HINTS_LEFT,
+            left=self._on_left if shows and not contextual else HINTS_LEFT,
             right=self._right(),
+            limit=int(Device.get_device().screen_width()) - _HINTS_RIGHT_PAD,
             space=self._text_width(" ") or 5,  # PyUI's fallback
             icon=self._image_width(status.icon) if status else 0,
             least=_least_width(status.text) if status else 0,
@@ -351,11 +352,13 @@ def _wrap_render(bar: _Bar, original: Callable[..., Any]) -> Callable[..., Any]:
     def render_bottom_bar(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 — PyUI signature
         """Give PyUI our hints, let it draw the bar, then add the status."""
         text = args[0] if args else kwargs.get("bottom_bar_text")
+        buttons = args[1] if len(args) > 1 else kwargs.get("render_bottom_bar_icons_and_images")
         frame = None
         # Leave the bar alone when PyUI shows its own text or hints.
         if text is None and len(args) <= _HINTS_ARG and kwargs.get("bottom_bar_hints") is None:
             try:
-                frame = bar.frame(covered=Display.bg_canvas is not None)
+                covered = Display.bg_canvas is not None
+                frame = bar.frame(covered=covered, buttons=buttons is not False)
             except Exception:  # a broken status must never take the screen down
                 logger.exception("Could not lay out the bottom bar")
         if frame is not None and frame.hints is not None:
@@ -481,7 +484,14 @@ def press_start() -> bool:
     Returns:
         ``True`` if the press was handled.
     """
-    if _bar is None or _bar.hidden:
+    bar = _bar
+    if bar is None or bar.hidden:
         return False
-    _bar.on_start()
+    # The action may show pages of its own (key entry), which set their hints; the screen
+    # Start was pressed on gets its own back.
+    shown = bar.hints, bar.index
+    try:
+        bar.on_start()
+    finally:
+        bar.hints, bar.index = shown
     return True

@@ -14,8 +14,10 @@ def fit(value: str, room: int) -> str:
     return value[: max(room // 10 - 1, 0)] + "…"
 
 
-def metrics(*, left: int = HINTS_LEFT, right: int = 560, icon: int = 24) -> Metrics:
-    return Metrics(left=left, right=right, space=SPACE, icon=icon)
+def metrics(
+    *, left: int = HINTS_LEFT, right: int = 560, limit: int = 630, icon: int = 24
+) -> Metrics:
+    return Metrics(left=left, right=right, limit=limit, space=SPACE, icon=icon)
 
 
 OPEN = HintSize(26, 40)  # "[A] Open"
@@ -78,6 +80,18 @@ def test_hints_never_run_into_the_index_text():
     assert place("", hints=[OPEN, BACK], metrics=tight, fit=fit).hints == 2
     tighter = metrics(right=end_of_two - GAP - 1, icon=0)
     assert place("", hints=[OPEN, BACK], metrics=tighter, fit=fit).hints == 1
+
+
+def test_hints_pyui_would_leave_out_go_too():
+    # PyUI counts the gap after the last hint against its own limit, and keeps two regardless.
+    hints = [OPEN, BACK, SYNC]
+    end_of_three = HINTS_LEFT + 2 * hint_width(OPEN, SPACE) + hint_width(SYNC, SPACE)
+    roomy = metrics(right=end_of_three, limit=end_of_three, icon=0)
+    assert place("", hints=hints, metrics=roomy, fit=fit).hints == 3
+    # The third label still clears ``right``, but its gap passes PyUI's limit: PyUI drops it.
+    pyui_drops = metrics(right=end_of_three, limit=end_of_three - 1, icon=0)
+    assert place("", hints=hints, metrics=pyui_drops, fit=fit).hints == 2
+    assert place("", hints=hints[:2], metrics=metrics(limit=0, icon=0), fit=fit).hints == 2
 
 
 def test_no_room_at_all():
