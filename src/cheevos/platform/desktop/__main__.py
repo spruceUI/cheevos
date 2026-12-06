@@ -426,6 +426,10 @@ def start_pyui(options: RunnerOptions) -> str | None:
     pyui_setup.install_logger(pyui_logger)
     if problem := _check_desktop_device(options):
         return problem
+    if options.pyui_dir.is_relative_to(_SPRUCE_CHECKOUT) and (
+        stale := pyui_setup.stale_checkout(_SPRUCE_CHECKOUT, _REPO_ROOT / "pyproject.toml")
+    ):
+        logger.warning("%s", stale)
 
     setup = pyui_setup.PyUiSetup(
         main_ui_dir=options.pyui_dir,

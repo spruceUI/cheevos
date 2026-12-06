@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from cheevos.platform.desktop import pyui_setup
 from cheevos.platform.desktop.__main__ import _fix_top_bar_clock, check_language, parse_options
 from cheevos.ui import language
 
@@ -57,3 +58,21 @@ def test_a_language_needs_a_translation(tmp_path, monkeypatch):
     problem = check_language("Klingon")
     assert problem is not None
     assert "Translations: Catalan, Pseudo" in problem
+
+
+def test_a_checkout_behind_the_pin_is_reported(tmp_path):
+    pin, older = "9" * 40, "c" * 40
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(f'[tool.cheevos]\npyui-tested-commit = "{pin}"\n')
+    head = tmp_path / ".spruceos" / ".git" / "HEAD"
+    head.parent.mkdir(parents=True)
+    head.write_text(older + "\n")
+    stale = pyui_setup.stale_checkout(tmp_path / ".spruceos", pyproject)
+    assert stale is not None
+    assert "ccccccccc" in stale
+    assert "make pyui" in stale
+    head.write_text(pin + "\n")
+    assert pyui_setup.stale_checkout(tmp_path / ".spruceos", pyproject) is None
+    head.write_text("ref: refs/heads/Development\n")  # a branch checked out on purpose
+    assert pyui_setup.stale_checkout(tmp_path / ".spruceos", pyproject) is None
+    assert pyui_setup.stale_checkout(tmp_path / "missing", pyproject) is None

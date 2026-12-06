@@ -15,7 +15,10 @@ Cheevos follows the button conventions of Spruce's own menus.
 | Menu (hold) | Spruce game switcher. |
 
 You don't need to remember this table: the bottom bar shows the buttons that do something on the
-current screen, for example **[Y] Filter [SELECT] Details** on the games list.
+current screen, as in Spruce's own menus, for example **[A] Open [B] Back [Y] Filter [SELECT]
+Details** on the games list. Spruce's **Show Bottom Bar Buttons** setting decides how they look:
+Contextual (the default in SPRUCE) shows each screen's buttons, On shows only the theme's
+"A Okay B Back", and Off hides them.
 
 ![Bottom bar while syncing](images/syncing.png)
 

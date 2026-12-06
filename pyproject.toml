@@ -26,8 +26,8 @@ requires = ["uv_build>=0.10,<0.11"]
 build-backend = "uv_build"
 
 [tool.cheevos]
-# SpruceOS commit the PyUI bridge and the desktop runner were last verified against.
-pyui-tested-commit = "cb6210aa19c5cb61e404d4029444972448cac9f9"
+# SpruceOS commit the PyUI bridge and the desktop runner were last verified against (v4.7.0).
+pyui-tested-commit = "9474d09cae62daad9d6e6bd2ba3d214f2625df67"
 # SpruceOS commit whose RAOfflineProxy bundle ROM identification was last verified against
 # (RAOfflineProxy 2.2.0-alpha1 nightly 54). `make proxy-check` checks it; TESTING.md has the steps.
 proxy-tested-commit = "f037b64bdfa4a6fd0f06e4221b97f1cf4751b933"

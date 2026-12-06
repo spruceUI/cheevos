@@ -10,8 +10,10 @@ colour where they aren't (on a yellow theme, for example).
 |---|---|---|
 | ![SPRUCE](images/games.png) | ![MINIMAL](images/theme-minimal.png) | ![Pico-8](images/theme-pico-8.png) |
 
-Themes with their own button hints in the bottom bar ("A Okay B Back") keep them; Cheevos adds
-its hints after them. Theme fonts don't have emoji, so emoji in rich presence texts are left out.
+The bottom bar's button hints follow Spruce's **Show Bottom Bar Buttons** setting, as in
+Spruce's menus: themes other than SPRUCE show the theme's "A Okay B Back" unless you switch it
+to Contextual, which shows each screen's own buttons. Theme fonts don't have emoji, so emoji in
+rich presence texts are left out.
 Some pixel fonts lack accented letters; Cheevos then shows the plain letter ("Pokemon").
 
 ## Language

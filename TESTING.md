@@ -341,8 +341,11 @@ command line, recorded fixtures or the live API, and the drills.
   complete, and saves the logical frame whatever the zoom. While PyUI checks whether Menu starts
   a button combination, scripted steps wait. Headless runs use SDL's dummy video driver and the
   software renderer.
-- **PyUI version:** a SpruceOS checkout from before the `DESKTOP` device (October 2026) stops
-  the runner with "has no DESKTOP device"; `make pyui` fetches the pinned commit.
+- **PyUI version:** `make pyui` checks out `pyui-tested-commit` once. When the pin moves on, the
+  runner warns that `.spruceos` "is at <commit>, not pyui-tested-commit": run `make pyui` again,
+  or the desktop shows an older PyUI than devices (an October checkout had no bottom-bar hints).
+  A SpruceOS checkout from before the `DESKTOP` device (October 2026) stops the runner with "has
+  no DESKTOP device".
 - **SDL** comes from `pysdl2-dll` (SDL2, SDL2_ttf, SDL2_image); PySDL2 is pinned to the
   device's 0.9.17.
 

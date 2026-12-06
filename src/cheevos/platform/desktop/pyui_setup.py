@@ -9,6 +9,7 @@ background services, theme conversion and the stdout/stderr redirection of ``PyU
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,33 @@ class PyUiSetup:
     state_path: Path
     theme: str
     user_config_path: Path
+
+
+def stale_checkout(checkout: Path, pyproject: Path) -> str | None:
+    """Say when the ``make pyui`` checkout isn't the commit the bridge was verified against.
+
+    ``make pyui`` checks out ``pyui-tested-commit`` once; a later bump of the pin leaves the
+    checkout behind, and the desktop then shows an older PyUI than the devices run.
+
+    Args:
+        checkout: The SpruceOS checkout (``.spruceos``).
+        pyproject: ``pyproject.toml``, holding the pin.
+
+    Returns:
+        What to do about it, or ``None`` when the checkout is at the pin (or can't be read:
+        a branch checked out on purpose, or no checkout).
+    """
+    try:
+        head = (checkout / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+        pin = re.search(r'^pyui-tested-commit = "([0-9a-f]{40})"', pyproject.read_text(), re.M)
+    except OSError:
+        return None
+    if pin is None or not re.fullmatch(r"[0-9a-f]{40}", head) or head == pin.group(1):
+        return None
+    return (
+        f"PyUI in {checkout.name} is at {head[:9]}, not pyui-tested-commit {pin.group(1)[:9]}: "
+        "run `make pyui` to see what devices show"
+    )
 
 
 def add_pyui_to_path(main_ui_dir: Path) -> None:

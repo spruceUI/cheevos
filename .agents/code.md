@@ -74,10 +74,10 @@ src/cheevos/
     clock.py             shared RA Date + monotonic app clock (system clock unchanged)
   ui/
     pyui/                bridge: host (what a session borrows from PyUI: textures,
-                         messages, Spruce's settings), views (lists, grids, carousel,
-                         popups), primitives (drawing, input), text (fitting, wrapping, glyph
-                         fallbacks), status_bar,
-                         bar_layout, glyphs, generated (PNG swatches, button glyphs),
+                         touch view, messages, Spruce's settings), views (lists, grids,
+                         carousel, popups), primitives (drawing, input), text (fitting,
+                         wrapping, glyph fallbacks), status_bar (hints handed to PyUI's bottom
+                         bar, sync status), bar_layout, generated (PNG swatches),
                          award_images (static awards), row_bars, bar_colors, image_frames
                          (shared outlines), badge_grid (compact badge grid), carousel (the
                          awards carousel), texture_budget (bounded PyUI texture caches),
