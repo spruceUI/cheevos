@@ -8,9 +8,9 @@ may import it ([code.md](code.md), "Layers"). Read this file before touching eit
 Cheevos runs only inside PyUI's own process, as the Activity Tracker does ("In-process
 sessions", below); it has no launcher of its own. The desktop runner brings PyUI up itself
 first ("The desktop runner's start-up"), then runs the same session. PyUI's views draw what the
-app needs: lists with icons and right-aligned values, badge grids, popups and custom screens.
-Progress bars, frames and the bottom-bar status are drawn by the bridge on top of PyUI's
-views, without patching PyUI.
+app needs: lists with icons and right-aligned values, badge grids, popups, custom screens and
+the bottom bar's button hints. Progress bars, frames and the bottom-bar sync status are drawn
+by the bridge on top of PyUI's views, without patching PyUI.
 
 ## In-process sessions
 - **How PyUI opens it:** `config.json` has `"pyuiEntry": "cheevos.native:run"`. PyUI's
@@ -33,8 +33,9 @@ views, without patching PyUI.
   own `Language`, and Cheevos doesn't call `Language.init()` ([product.md](product.md),
   "Languages").
 - **Leave PyUI as we found it.** `session` undoes everything it puts into PyUI, in reverse and
-  even after an error (an `ExitStack`): the texture budget (`host.enter`/`leave`); the bottom-
-  and top-bar hooks (`status_bar.installed`, `title_bar.installed`, inside `app.run`); the
+  even after an error (an `ExitStack`): the texture budget and PyUI's touch navigation view
+  (`host.enter`/`leave`); the bottom- and top-bar hooks (`status_bar.installed`,
+  `title_bar.installed`, inside `app.run`); the
   workers (`app.run` closes them, then `_await_workers` waits up to 2 s more for any
   `cheevos-*` thread); and last the log redaction's record factory (`uninstall_redaction`: it
   is process-wide, and inside PyUI it would otherwise run our code for every PyUI record). It
@@ -44,6 +45,13 @@ views, without patching PyUI.
   the app twice in one PyUI process (once for a single game), drops its modules as PyUI does,
   and fails if any Cheevos module, object, thread or hook survives; a new kind of hook needs a
   check in `native_session.py`.
+- **PyUI state our views leave behind:** since SpruceOS 4.7, PyUI's lists, grids and
+  carousels make themselves `Controller.touch_navigation_view` while they wait for input, and
+  nothing resets it when an app ends. Left in place, our last view (and through its rows and
+  hooks, every Cheevos module) stayed alive after `native_app` unloaded the app, so its
+  `gc.collect()` and `malloc_trim` freed nothing; the memory came back only once PyUI's menu
+  replaced the view. `host.leave` puts back the view from before the session, as PyUI's own
+  keyboard does around its input loop.
 - **Memory** (Miyoo Mini+, 20-game account, 2026-10-30, same boot): while Cheevos is open the
   system's anonymous memory is the same as with the separate process it used to be (Home
   51.8 MB against 52.5 MB, Awards 52.8 against 53.0; MemAvailable within 0.5 MB): PyUI's own
@@ -57,6 +65,14 @@ views, without patching PyUI.
   a 256 KB SQLite page cache made no difference. Inside PyUI the sync imports `ssl`,
   `http.client`, `email` and `sqlite3` (PyUI on devices loads none of them), and they stay
   loaded: only the app's own folder is dropped.
+  - **SpruceOS 4.7.1** (same device, 21-game account, 2026-12-06, seven sessions from the Apps
+    menu in one PyUI process, each opening Games and a game): a fresh PyUI already has
+    22.9 MB of private dirty memory, and Cheevos adds only 1-2 MB while open. After each close
+    PyUI keeps about its highest point so far: +1.1, +0.9 and +1.2 MB after the first three,
+    then +12 KB, 0 and +24 KB for three sessions that went no higher, and +0.8 MB after one
+    that did. That's the allocator keeping its high-water mark, not growth per session: 4.0 MB
+    in all after seven. No Cheevos file stays open. Samples in cheevos
+    `build/device-test-20261206/leak-samples*.log`.
 - **Speed** (same device): A to Cheevos running 0.5 s warm, its Home 0.05 s later; B to
   PyUI's menu with everything unloaded 0.1 s. The first open after an update compiles the
   package (3 s). As a separate process it took 1.8 s to its UI, plus PyUI's exit before and
@@ -293,16 +309,41 @@ theme, display, controller.
   (`generated.swatch`, `ResizeType.ZOOM`). ZOOM crops the source to the target's shape, so the
   swatch must match the strip's orientation (256×16 wide, 16×256 tall), or a thin side rounds
   to 0 px and nothing is drawn. The desktop can't show this; check on a device.
-- **Generated images:** `generated.py` writes PNGs (swatches and button glyphs) with a
-  stdlib encoder into the RAM scratch: SDL_image can't always save PNG on devices.
-- **Bottom bar hook:** the sync status wraps `Display.bottom_bar.render_bottom_bar` (an instance
-  attribute), not `Display.clear`. Themes with `renderTopAndBottomBarLast` draw the bar in
-  `present()`, after the content. The hook (`status_bar.py`) skips frames where PyUI shows its
-  own bar text, and frames under a popup (`Display.bg_canvas` set): the frozen backdrop already
-  holds the status, and redrawing changed text over it would smear on translucent bars (SPRUCE,
-  Pico-8). `status_bar.hidden()` (the keyboard) drops the status and the Start action but keeps
-  hints. `app.run` installs the bar before setup too (no status, Start does nothing), so setup
-  screens can show hints.
+- **Generated images:** `generated.py` writes PNGs (swatches) with a stdlib encoder into the
+  RAM scratch: SDL_image can't always save PNG on devices.
+- **Bottom bar hook** (`status_bar.py`): the bridge wraps `Display.bottom_bar.render_bottom_bar`
+  (an instance attribute), not `Display.clear`: themes with `renderTopAndBottomBarLast` draw
+  the bar in `present()`, after the content. Before PyUI draws, the hook passes the current
+  screen's hints as `bottom_bar_hints` (PyUI's `BottomBarHint`s) whenever the caller passed
+  none, which covers our lists, grids, carousels, popups, custom screens and PyUI's keyboard
+  with one mechanism; views' `set_bottom_bar_hints_provider` isn't used, and the keyboard has no
+  such API. After PyUI draws, it adds the sync status. It leaves frames where PyUI shows its own
+  bar text or hints alone, and draws no status under a popup (`Display.bg_canvas` set): the
+  frozen backdrop already holds it, and redrawing changed text over it would smear on
+  translucent bars (SPRUCE, Pico-8). `status_bar.hidden()` (the keyboard) drops the status and
+  the Start action but keeps hints. `app.run` installs the bar before setup too (no status,
+  Start does nothing), so setup screens can show hints.
+  - **Hints follow PyUI's order:** A, B, then the screen's own, as in Spruce's menus.
+    `views.with_standard_hints` puts PyUI's "A Open / B Back" before a list's hints ("A Select
+    / B Close" for popups); a screen's own A or B hint takes its place (Settings: "A Select").
+    Those labels are PyUI's own (`status_bar.Verb`, `Language.label("openText", ...)`), so they
+    match Spruce's menus in every language without Cheevos translations. Start's hint (Sync,
+    Cancel, Retry, Refresh game) follows A and B: it goes with the status, and in a game opened
+    from Spruce's menu it's the session's main action.
+  - **Where the status goes:** after PyUI's hints, before the index. `bar_layout.place`
+    mirrors `render_context_bottom_bar`'s arithmetic (20 px from the edge; per hint its icon, a
+    space, its label, three spaces) to find where they end, and hands PyUI only the hints that
+    leave the status its icon and first word ("Offline…"). A, B and Start's always stay: when
+    they fill the bar (Ukrainian at 640x480: "Синхронізувати"), the status goes. Room for the
+    index comes from the list's real count ("12/12", plus a letter on alphabetical lists, as
+    `Display.add_index_text` draws them; `status_bar.IndexSource`); custom screens have none.
+    The status uses the description font, smaller than the hints', on the hints' baseline.
+  - **Modes:** PyUI's "Show Bottom Bar Buttons" setting decides what the hints look like. Off:
+    none, the status starts at the left. On: the theme's "A Okay / B Back"
+    (`render_standard_bottom_bar`, measured once), our hints aren't shown, and the status starts
+    after them. Contextual: our hints with the theme's `context-*.png` icons, borrowed from the
+    stock theme (SPRUCE in Spruce) when a theme has none. A button without an icon (L1, R1) is
+    named in its label ("L1: Shift").
 - **Top-bar title** (`title_bar.py`): PyUI draws the title centred at `int(width / 2)`. A game's
   `Title` shortens only its name, so the count stays. For the award dot, the bridge passes PyUI
   the whole title with a run of spaces in it, and a hook on `Display.top_bar.render_top_bar`
@@ -331,13 +372,15 @@ theme, display, controller.
   ran into the clock at 480x800. `text.fit_title` measures them once (`_title_room`, mirroring
   `TopBar.render_top_bar_menu_not_skipped`) and falls back to 44% of the width.
 - **Bottom bar:** every theme tested (SPRUCE, MINIMAL, ART_BOOK_NEXT, Pico-8) keeps PyUI's bottom
-  bar on (a 60 px strip at 640×480). SPRUCE hides the A/B hints with 640 px transparent icons,
-  so the sync status is centred; MINIMAL, ART_BOOK_NEXT and Pico-8 show "A Okay / B Back", so it
-  starts after them. A theme with `showBottomBar: false` gets no status at all.
-- **Button icons:** SPRUCE and MINIMAL ship `icon-x.png` and `icon-y.png` (26×26) and
-  `icon-START.png` (48×26 "START" badge). There is no Select icon, and SPRUCE's A/B icons are
-  640 px-wide transparent images. `glyphs.py` generates missing ones from the START badge's
-  colours, height and the theme font (bold).
+  bar on (a 60 px strip at 640×480). Since SpruceOS 4.7, "Show Bottom Bar Buttons" defaults to
+  Contextual in themes whose config has `"hint": {"contextbuttons": true}`: only SPRUCE (its
+  4.6.1 upgrade script adds it to installed copies), except at 480x800, where SPRUCE's config
+  turns the buttons off (`showBottomBarButtons: false`). MINIMAL, ART_BOOK_NEXT and Pico-8
+  default to On. SPRUCE's "On" A/B icons are 640 px-wide transparent images, so "On" shows
+  nothing there. A theme with `showBottomBar: false` gets no hints or status at all.
+- **Button icons:** SPRUCE ships `context-{a,b,x,y,start,select,menu}.png` per resolution for
+  PyUI's contextual hints; there are none for L1/R1. PyUI draws the hint labels in the theme's
+  `hint` font (size 25 at 640x480 in SPRUCE).
 - **Selected-text colour is for the highlight bar:** themes pick `selectedcolor` to read on their
   selection background. SPRUCE uses its normal cream, Pico-8 a peach, but MINIMAL and
   ART_BOOK_NEXT use black for a white bar, so on their black page it vanished: the card title,

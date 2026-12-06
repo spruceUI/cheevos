@@ -45,22 +45,17 @@ def unload() -> list[weakref.ref]:
     return modules
 
 
-def leftovers(modules: list[weakref.ref]) -> dict[str, list[str]]:
+def from_app(thing: object) -> bool:
+    return str(getattr(thing, "__module__", "") or "").split(".")[0] == APP
+
+
+def hooks_left() -> list[str]:
+    """What of ours is still hooked into PyUI or the process."""
+    from controller.controller import Controller
     from display.display import Display
     from themes.theme import Theme
     from views.list_view import ListView
 
-    def from_app(thing: object) -> bool:
-        return str(getattr(thing, "__module__", "") or "").split(".")[0] == APP
-
-    alive = [module.__name__ for module in (ref() for ref in modules) if module is not None]
-    objects = sorted(
-        {
-            f"{type(obj).__module__}.{type(obj).__qualname__}"
-            for obj in gc.get_objects()
-            if from_app(type(obj)) or (callable(obj) and from_app(obj))
-        }
-    )
     hooks = []
     for name in ("_text_texture_cache", "_image_texture_cache"):
         if type(getattr(Display, name).cache) is not dict:
@@ -69,16 +64,29 @@ def leftovers(modules: list[weakref.ref]) -> dict[str, list[str]]:
         hooks.append("Display.bottom_bar.render_bottom_bar")
     if "render_top_bar" in vars(Display.top_bar):
         hooks.append("Display.top_bar.render_top_bar")
+    if Controller.touch_navigation_view is not None:  # one of our views (PyUI has no menu here)
+        hooks.append("Controller.touch_navigation_view")
     if logging.getLogRecordFactory() is not logging.LogRecord:
         hooks.append("logging record factory")
     for owner, attribute in ((Theme, "keyboard_entry_bg"), (ListView, "_calculate_line_height")):
         if from_app(vars(owner)[attribute]):
             hooks.append(f"{owner.__name__}.{attribute}")
-    app_logger = logging.getLogger(APP)
-    if app_logger.handlers:
+    if logging.getLogger(APP).handlers:
         hooks.append(f"handlers on the {APP!r} logger")
+    return hooks
+
+
+def leftovers(modules: list[weakref.ref]) -> dict[str, list[str]]:
+    alive = [module.__name__ for module in (ref() for ref in modules) if module is not None]
+    objects = sorted(
+        {
+            f"{type(obj).__module__}.{type(obj).__qualname__}"
+            for obj in gc.get_objects()
+            if from_app(type(obj)) or (callable(obj) and from_app(obj))
+        }
+    )
     threads = [t.name for t in threading.enumerate() if t.name.startswith(APP + "-")]
-    return {"modules": alive, "objects": objects, "hooks": hooks, "threads": threads}
+    return {"modules": alive, "objects": objects, "hooks": hooks_left(), "threads": threads}
 
 
 def main() -> None:

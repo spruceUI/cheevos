@@ -92,6 +92,10 @@ always apply. The device commands are in [TESTING.md](../TESTING.md).
   one contiguous block. See [pyui.md](pyui.md), "Texture caches never evict".
 - **Log times are UTC** (marked `Z`), comparable with logs from before the app ran inside
   PyUI (which applies the saved time zone partway through its start-up).
+- **The app log follows Spruce's PyUI log level** (`host.log_level`, WARNING when unset), so a
+  normal session writes nothing and `make logs` shows old INFO lines (on the Mini+ on
+  2026-12-06, the latest were from 2026-11-01). Check the file's date before reading it as
+  this session's; raise PyUI's log level in Spruce's settings to see INFO lines.
 - **PIDs wrap at 4096**, so a low PID doesn't mean an old process. Check
   `/proc/<pid>/stat` against `/proc/uptime` for its age.
 - **Network services:** Spruce restarts Samba and SFTPGo after every app exits; SSH (dropbear)

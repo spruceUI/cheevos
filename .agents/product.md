@@ -40,12 +40,11 @@ Settings.
   **Awards**: what the Awards screen shows, gallery by gallery, leaving out empty ones ("902
   mastered · 35 events"; "No awards yet"), with the total on the right. Counted from the
   visible awards at sync (`gallery_counts` in `meta`), so it agrees with the screen.
-- **Sync status** lives in PyUI's bottom bar, not in a home row:
-  - Home and Settings always show it with a Start hint: "✓ Synced 5 min ago · [START] Sync",
-    "Games 3/12 · [START] Cancel", "Offline · showing saved
-    data · [START] Retry".
+- **Sync status** lives in PyUI's bottom bar, after the button hints, not in a home row:
+  - Home and Settings always show it, with a Start hint: "[START] Sync ✓ Synced 5 min ago",
+    "[START] Cancel Games 3/12", "[START] Retry Offline · showing saved data".
   - Every other screen shows only progress while a sync runs, and the result for 5 s after it
-    ends, with no hint. That keeps the bar clean on themes whose own A/B hints leave little room.
+    ends, with no Start hint. That keeps the bar clean next to the screen's own hints.
   - RAOfflineProxy's status is a row in Settings.
 
 ## Games list
@@ -263,15 +262,21 @@ on the highlighted item, Start is free in lists, Select switches the view.
 | L1 / R1 | Page up / down (PyUI default) |
 | MENU (hold) | Reserved by Spruce (game switcher) |
 
-Screen-specific buttons are hinted in the bottom bar ("[Y] Filter", "[SELECT] Details",
-"[A] Full screen"); when space runs out, later hints go first. Themes ship X, Y and START badges;
-missing ones (A, Select) are generated in the style of the theme's START badge. Message pages
-hint "[A] OK", and the setup key screen "[A] Enter key [B] Exit": the bar is installed before
-setup starts, with no sync status and Start doing nothing.
+Button hints are Spruce's own (SpruceOS 4.7+): every screen hands PyUI its hints, and PyUI
+draws them as in its menus, following the user's "Show Bottom Bar Buttons" setting (Off; On,
+the theme's "A Okay / B Back"; Contextual, each screen's hints with the theme's button icons,
+SPRUCE's default). Like Spruce's menus, they start with A and B: lists "[A] Open [B] Back",
+Settings "[A] Select [B] Back", popups "[A] Select [B] Close", then Start's (with the sync
+status), then the screen's own ("[Y] Filter", "[SELECT] Details", "[X] Reveal"; "[A] Full
+screen"). When space runs out, later hints go first, but the sync status keeps at least its
+first word; A, B and Start's always stay, and the status goes when they fill the bar. Message pages hint "[A] OK", and the setup key screen "[A]
+Enter key [B] Exit": the bar is installed before setup starts, with no sync status and Start
+doing nothing.
 
 **On-screen keyboard** (PyUI's, for the Web API key): A types the highlighted key, B deletes
-(cancels when empty), Start submits, L1 is shift, R1 caps lock. PyUI's keyboard draws no hints,
-so the bridge shows "[START] Done [B] Delete [L1] Shift [R1] Caps" in the bottom bar.
+(cancels when empty), Start submits, L1 is shift, R1 caps lock. PyUI's keyboard hints only "A
+Okay / B Back", so the bridge gives it "[START] Done [B] Delete L1: Shift R1: Caps" (themes
+have no L1/R1 icons, so the button is named in the label).
 
 ## Visual style (a "gaming app" feel)
 - **Themed throughout**: fonts, colours, backgrounds and top bar come from the active Spruce
@@ -336,9 +341,10 @@ so the bridge shows "[START] Done [B] Delete [L1] Shift [R1] Caps" in the bottom
   modules load. `scripts/check_conventions.py` (CV007) rejects module constants, defaults and
   class attributes that read `strings.NAME`, and `from cheevos.ui.strings import`.
 - **Stays English**: what RetroAchievements sends (game, achievement, event and console names,
-  descriptions, rich presence), the logs, and button names in the bottom bar's text fallback
-  ("Start: Done").
-- **PyUI's own text** on Cheevos' screens (the theme's "A Okay B Back" hints, the on-screen
+  descriptions, rich presence), the logs, and button names in hints for buttons without an
+  icon ("L1: Shift").
+- **PyUI's own text** on Cheevos' screens (the hints' "Open", "Back", "Select" and "Close", the
+  theme's "A Okay B Back" hints, the on-screen
   keyboard, "The app stopped after an error") follows PyUI's language files.
 - **Scripts and fonts**: the SPRUCE theme's `nunwen.ttf`, also PyUI's fallback font, has Latin,
   Cyrillic, Greek, Chinese, Japanese, Korean and Vietnamese, but not Thai, Khmer, Lao or
